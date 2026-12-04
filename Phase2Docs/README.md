@@ -5,8 +5,8 @@ parser developed for Compiler Construction Phase 2.
 
 ## Demonstrated behavior
 
-- Successful parsing of `SampleA_Valid.txt`
-- Invalid-input detection using `SampleB_Invalid.txt`
+- Successful parsing of `samples/SampleA_Valid.txt`
+- Invalid-input detection using `samples/SampleB_Invalid.txt`
 - Panic-mode error recovery with `POP`
 - `SCAN` recovery when unexpected input remains after the parser reaches `$`
 - Generated tokens, parser traces, syntax errors, and final parse results
@@ -32,4 +32,6 @@ The parser writes the following files in the project root:
 - `ParseResult.txt` - final `ACCEPT` or `REJECT` result
 
 Reference outputs for the valid and invalid samples are preserved in
-`outputs/valid/` and `outputs/invalid/`.
+`Phase2Docs/outputs/valid/` and `Phase2Docs/outputs/invalid/`. They were
+produced by the Phase 2 grammar; Phase 3 replaced that grammar with the
+Assignment 3 LL(1) grammar (see [`../Phase3Docs/`](../Phase3Docs/README.md)).
