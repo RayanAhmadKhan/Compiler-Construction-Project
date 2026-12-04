@@ -443,10 +443,10 @@ const Prod prods[] = {
     {N_STMT,      12, 2, {N_COMP, A_STMT_COPY}},
     {N_STMT,      12, 2, {N_DECL, A_STMT_NULL}},
     {N_STMT,      12, 2, {T_DCOLON, A_STMT_NULL}},
-    {N_FOR,       13, 18, {T_FOR, T_LPAREN, N_EXPR, A_FOR_INIT, T_DCOLON,
+    {N_FOR,       13, 19, {T_FOR, T_LPAREN, N_EXPR, A_FOR_INIT, T_DCOLON,
                            N_M, N_OPTEXPR, A_FOR_COND, T_DCOLON,
                            N_M, N_OPTEXPR, A_FOR_INCR, N_N, A_FOR_BACKN, T_RPAREN,
-                           N_M, A_FOR_BODY, N_STMT}},
+                           N_M, A_FOR_BODY, N_STMT, A_FOR_END}},
     {N_OPTEXPR,   14, 2, {N_EXPR, A_OPT_FULL}},
     {N_OPTEXPR,   14, 1, {A_OPT_EMPTY}},
     {N_WHILE,     15, 10, {T_WHILE, N_M, T_LPAREN, N_EXPR, A_WHILE_COND, T_RPAREN,
@@ -812,8 +812,560 @@ void logError(ostream& os, int errNo, int step, int kind, int X, int pos) {
     }
 }
 
+const int FIRST_INSTR = 100;
+
+struct StrPool {
+    char** items;
+    int n;
+    int cap;
+
+    StrPool() { items = 0; n = 0; cap = 0; }
+
+    const char* add(const char* s) {
+        if (n >= cap) {
+            int newCap = cap == 0 ? 64 : cap * 2;
+            char** ni = new char*[newCap];
+            for (int i = 0; i < n; i++) ni[i] = items[i];
+            delete[] items;
+            items = ni;
+            cap = newCap;
+        }
+        items[n] = my_strdup(s);
+        return items[n++];
+    }
+
+    void clear() {
+        for (int i = 0; i < n; i++) delete[] items[i];
+        delete[] items;
+        items = 0; n = 0; cap = 0;
+    }
+};
+
+StrPool strPool;
+
+const char* intToStr(int v) {
+    char buf[16];
+    int len = 0;
+    bool neg = v < 0;
+    if (neg) v = -v;
+    do { buf[len++] = (char)('0' + v % 10); v /= 10; } while (v > 0);
+    if (neg) buf[len++] = '-';
+    char out[16];
+    for (int i = 0; i < len; i++) out[i] = buf[len - 1 - i];
+    out[len] = '\0';
+    return strPool.add(out);
+}
+
+const char* concat2(const char* a, const char* b) {
+    int la = my_strlen(a), lb = my_strlen(b);
+    char* r = new char[la + lb + 1];
+    for (int i = 0; i < la; i++) r[i] = a[i];
+    for (int i = 0; i <= lb; i++) r[la + i] = b[i];
+    const char* pooled = strPool.add(r);
+    delete[] r;
+    return pooled;
+}
+
+struct IntList {
+    int* data;
+    int n;
+};
+
+struct ListPool {
+    IntList* lists;
+    int n;
+    int cap;
+
+    ListPool() { lists = 0; n = 0; cap = 0; }
+
+    int create() {
+        if (n >= cap) {
+            int newCap = cap == 0 ? 32 : cap * 2;
+            IntList* nl = new IntList[newCap];
+            for (int i = 0; i < n; i++) nl[i] = lists[i];
+            delete[] lists;
+            lists = nl;
+            cap = newCap;
+        }
+        lists[n].data = 0;
+        lists[n].n = 0;
+        return n++;
+    }
+
+    void append(int id, int v) {
+        IntList& l = lists[id];
+        int* nd = new int[l.n + 1];
+        for (int i = 0; i < l.n; i++) nd[i] = l.data[i];
+        nd[l.n] = v;
+        delete[] l.data;
+        l.data = nd;
+        l.n++;
+    }
+
+    void clear() {
+        for (int i = 0; i < n; i++) delete[] lists[i].data;
+        delete[] lists;
+        lists = 0; n = 0; cap = 0;
+    }
+};
+
+ListPool listPool;
+int EMPTY_LIST = -1;
+
+enum QuadOp { Q_COPY, Q_BIN, Q_IF, Q_GOTO, Q_END };
+
+struct Quad {
+    int op;
+    const char* result;
+    const char* arg1;
+    const char* oper;
+    const char* arg2;
+    int target;
+};
+
+struct QuadArray {
+    Quad* q;
+    int n;
+    int cap;
+
+    QuadArray() { q = 0; n = 0; cap = 0; }
+
+    int nextinstr() const { return FIRST_INSTR + n; }
+
+    int add(int op, const char* result, const char* arg1, const char* oper, const char* arg2, int target) {
+        if (n >= cap) {
+            int newCap = cap == 0 ? 64 : cap * 2;
+            Quad* nq = new Quad[newCap];
+            for (int i = 0; i < n; i++) nq[i] = q[i];
+            delete[] q;
+            q = nq;
+            cap = newCap;
+        }
+        q[n].op = op; q[n].result = result; q[n].arg1 = arg1;
+        q[n].oper = oper; q[n].arg2 = arg2; q[n].target = target;
+        return FIRST_INSTR + n++;
+    }
+
+    Quad& at(int instr) { return q[instr - FIRST_INSTR]; }
+
+    void clear() { delete[] q; q = 0; n = 0; cap = 0; }
+};
+
+QuadArray quads;
+int tempCount = 0;
+int logCount = 0;
+ostream* gTrace = 0;
+ofstream* gLog = 0;
+bool semFailed = false;
+const char* lastLexeme = "";
+
+void writeQuad(ostream& os, int instr) {
+    Quad& x = quads.at(instr);
+    os << instr << ": ";
+    switch (x.op) {
+        case Q_COPY: os << x.result << " = " << x.arg1; break;
+        case Q_BIN:  os << x.result << " = " << x.arg1 << " " << x.oper << " " << x.arg2; break;
+        case Q_IF:   os << "if " << x.arg1 << " " << x.oper << " " << x.arg2 << " goto "; break;
+        case Q_GOTO: os << "goto "; break;
+        case Q_END:  os << "end"; break;
+    }
+    if (x.op == Q_IF || x.op == Q_GOTO) {
+        if (x.target < 0) os << "_";
+        else os << x.target;
+    }
+}
+
+int emitQuad(int op, const char* result, const char* arg1, const char* oper, const char* arg2, int target) {
+    int instr = quads.add(op, result, arg1, oper, arg2, target);
+    if (gTrace) { *gTrace << " => emit "; writeQuad(*gTrace, instr); }
+    return instr;
+}
+
+const char* newtemp() { return concat2("t", intToStr(++tempCount)); }
+
+ostream& logEvent() {
+    ++logCount;
+    if (logCount < 10) *gLog << "  ";
+    else if (logCount < 100) *gLog << " ";
+    *gLog << logCount << ". ";
+    return *gLog;
+}
+
+void writeList(ostream& os, int id) {
+    os << "{";
+    if (id >= 0) {
+        for (int i = 0; i < listPool.lists[id].n; i++) {
+            if (i) os << ", ";
+            os << listPool.lists[id].data[i];
+        }
+    }
+    os << "}";
+}
+
+int makelist(int instr, const char* role) {
+    int id = listPool.create();
+    listPool.append(id, instr);
+    logEvent() << "makelist(" << instr << ") = ";
+    writeList(*gLog, id);
+    *gLog << "   [" << role << "]\n";
+    return id;
+}
+
+int mergeRaw(int a, int b) {
+    int id = listPool.create();
+    if (a >= 0) for (int i = 0; i < listPool.lists[a].n; i++) listPool.append(id, listPool.lists[a].data[i]);
+    if (b >= 0) for (int i = 0; i < listPool.lists[b].n; i++) listPool.append(id, listPool.lists[b].data[i]);
+    return id;
+}
+
+int merge2(int a, int b, const char* role) {
+    int id = mergeRaw(a, b);
+    logEvent() << "merge(";
+    writeList(*gLog, a); *gLog << ", "; writeList(*gLog, b);
+    *gLog << ") = "; writeList(*gLog, id);
+    *gLog << "   [" << role << "]\n";
+    return id;
+}
+
+int merge3(int a, int b, int c, const char* role) {
+    int ab = mergeRaw(a, b);
+    int id = mergeRaw(ab, c);
+    logEvent() << "merge(";
+    writeList(*gLog, a); *gLog << ", "; writeList(*gLog, b); *gLog << ", "; writeList(*gLog, c);
+    *gLog << ") = "; writeList(*gLog, id);
+    *gLog << "   [" << role << "]\n";
+    return id;
+}
+
+void backpatch(int list, int target) {
+    logEvent() << "backpatch(";
+    writeList(*gLog, list);
+    *gLog << ", " << target << ")";
+    if (list >= 0) {
+        for (int i = 0; i < listPool.lists[list].n; i++) {
+            int instr = listPool.lists[list].data[i];
+            quads.at(instr).target = target;
+            *gLog << (i == 0 ? "   -> " : "; ");
+            writeQuad(*gLog, instr);
+        }
+    }
+    *gLog << "\n";
+}
+
+enum AttrKind { K_VAL, K_REL, K_MARK, K_LIST, K_INH, K_OP };
+
+struct Attr {
+    int kind;
+    const char* place;
+    int truelist;
+    int falselist;
+    int thenlist;
+    int nextlist;
+    int instr;
+    bool empty;
+};
+
+Attr makeAttr(int kind) {
+    Attr a;
+    a.kind = kind; a.place = "";
+    a.truelist = EMPTY_LIST; a.falselist = EMPTY_LIST;
+    a.thenlist = EMPTY_LIST; a.nextlist = EMPTY_LIST;
+    a.instr = 0; a.empty = false;
+    return a;
+}
+
+Attr valAttr(const char* place) { Attr a = makeAttr(K_VAL); a.place = place; return a; }
+Attr listAttr(int list) { Attr a = makeAttr(K_LIST); a.nextlist = list; return a; }
+
+struct SemStack {
+    Attr* data;
+    int top;
+    int cap;
+
+    SemStack() { cap = 32; top = -1; data = new Attr[cap]; }
+    ~SemStack() { delete[] data; }
+
+    void push(const Attr& a) {
+        if (top + 1 >= cap) {
+            cap *= 2;
+            Attr* nd = new Attr[cap];
+            for (int i = 0; i <= top; i++) nd[i] = data[i];
+            delete[] data;
+            data = nd;
+        }
+        data[++top] = a;
+    }
+
+    Attr pop() {
+        if (top < 0) { semFailed = true; return makeAttr(K_VAL); }
+        return data[top--];
+    }
+
+    Attr& below(int depth) {
+        static Attr dummy;
+        if (top - depth < 0) { semFailed = true; dummy = makeAttr(K_VAL); return dummy; }
+        return data[top - depth];
+    }
+};
+
+SemStack sem;
+
+const char* toValue(const Attr& e) {
+    if (e.kind != K_REL) return e.place;
+    const char* t = newtemp();
+    backpatch(e.truelist, quads.nextinstr());
+    emitQuad(Q_COPY, t, "1", "", "", -1);
+    emitQuad(Q_GOTO, "", "", "", "", quads.nextinstr() + 2);
+    backpatch(e.falselist, quads.nextinstr());
+    emitQuad(Q_COPY, t, "0", "", "", -1);
+    return t;
+}
+
+Attr toCond(const Attr& e) {
+    if (e.kind == K_REL) return e;
+    Attr c = makeAttr(K_REL);
+    int n = quads.nextinstr();
+    c.truelist = makelist(n, "C.truelist (toCond)");
+    c.falselist = makelist(n + 1, "C.falselist (toCond)");
+    emitQuad(Q_IF, "", e.place, "!=", "0", -1);
+    emitQuad(Q_GOTO, "", "", "", "", -1);
+    return c;
+}
+
+void discard(const Attr& e) {
+    if (e.kind != K_REL) return;
+    backpatch(e.truelist, quads.nextinstr());
+    backpatch(e.falselist, quads.nextinstr());
+}
+
 void runAction(int act, ostream& trace) {
     trace << "action " << symName(act) << " { " << actInfo[act - ACT_BASE].sdt << " }";
+    gTrace = &trace;
+
+    switch (act) {
+        case A_END: {
+            Attr c = sem.pop();
+            backpatch(c.nextlist, quads.nextinstr());
+            emitQuad(Q_END, "", "", "", "", -1);
+            break;
+        }
+        case A_STMT_EXPR: {
+            discard(sem.pop());
+            sem.push(listAttr(EMPTY_LIST));
+            break;
+        }
+        case A_STMT_NULL:
+        case A_COMP_INIT:
+            sem.push(listAttr(EMPTY_LIST));
+            break;
+        case A_FOR_INIT:
+            discard(sem.pop());
+            break;
+        case A_FOR_COND: {
+            Attr o = sem.pop();
+            Attr c = makeAttr(K_REL);
+            if (o.empty) {
+                c.truelist = makelist(quads.nextinstr(), "C.truelist (empty condition)");
+                emitQuad(Q_GOTO, "", "", "", "", -1);
+                c.falselist = EMPTY_LIST;
+            } else {
+                c = toCond(o);
+            }
+            sem.push(c);
+            break;
+        }
+        case A_FOR_INCR: {
+            Attr o = sem.pop();
+            if (!o.empty) discard(o);
+            break;
+        }
+        case A_FOR_BACKN: {
+            Attr n = sem.pop();
+            backpatch(n.nextlist, sem.below(2).instr);
+            break;
+        }
+        case A_FOR_BODY: {
+            Attr m3 = sem.pop();
+            backpatch(sem.below(1).truelist, m3.instr);
+            break;
+        }
+        case A_WHILE_BODY:
+        case A_IF_THEN: {
+            Attr m = sem.pop();
+            backpatch(sem.below(0).truelist, m.instr);
+            break;
+        }
+        case A_FOR_END: {
+            Attr s = sem.pop();
+            Attr m2 = sem.pop();
+            Attr c = sem.pop();
+            sem.pop();
+            backpatch(s.nextlist, m2.instr);
+            emitQuad(Q_GOTO, "", "", "", "", m2.instr);
+            sem.push(listAttr(c.falselist));
+            break;
+        }
+        case A_OPT_FULL:
+            sem.below(0).empty = false;
+            break;
+        case A_OPT_EMPTY: {
+            Attr o = makeAttr(K_VAL);
+            o.empty = true;
+            sem.push(o);
+            break;
+        }
+        case A_WHILE_COND:
+        case A_IF_COND: {
+            Attr e = sem.pop();
+            sem.push(toCond(e));
+            break;
+        }
+        case A_WHILE_END: {
+            Attr s = sem.pop();
+            Attr c = sem.pop();
+            Attr m1 = sem.pop();
+            backpatch(s.nextlist, m1.instr);
+            emitQuad(Q_GOTO, "", "", "", "", m1.instr);
+            sem.push(listAttr(c.falselist));
+            break;
+        }
+        case A_IF_INH: {
+            Attr s1 = sem.pop();
+            Attr c = sem.pop();
+            Attr inh = makeAttr(K_INH);
+            inh.falselist = c.falselist;
+            inh.thenlist = s1.nextlist;
+            sem.push(inh);
+            break;
+        }
+        case A_ELSE_MARK: {
+            Attr m2 = sem.pop();
+            backpatch(sem.below(1).falselist, m2.instr);
+            break;
+        }
+        case A_ELSE_END: {
+            Attr s2 = sem.pop();
+            Attr n = sem.pop();
+            Attr inh = sem.pop();
+            sem.push(listAttr(merge3(inh.thenlist, n.nextlist, s2.nextlist, "ElsePart.nextlist")));
+            break;
+        }
+        case A_ELSE_EMPTY: {
+            Attr inh = sem.pop();
+            sem.push(listAttr(merge2(inh.thenlist, inh.falselist, "ElsePart.nextlist")));
+            break;
+        }
+        case A_LIST_MARK: {
+            Attr m = sem.pop();
+            Attr prev = sem.pop();
+            backpatch(prev.nextlist, m.instr);
+            break;
+        }
+        case A_EXPR_ID:
+        case A_FACTOR_ID:
+        case A_NUM:
+            sem.push(valAttr(strPool.add(lastLexeme)));
+            break;
+        case A_ASSIGN: {
+            Attr e1 = sem.pop();
+            Attr id = sem.pop();
+            const char* v = toValue(e1);
+            emitQuad(Q_COPY, id.place, v, "", "", -1);
+            sem.push(valAttr(id.place));
+            break;
+        }
+        case A_REL_LEFT: {
+            Attr i = sem.pop();
+            sem.push(valAttr(toValue(i)));
+            break;
+        }
+        case A_REL_EMIT: {
+            Attr mag = sem.pop();
+            Attr op = sem.pop();
+            Attr p = sem.pop();
+            Attr r = makeAttr(K_REL);
+            int n = quads.nextinstr();
+            r.truelist = makelist(n, "RvalueTail.truelist");
+            r.falselist = makelist(n + 1, "RvalueTail.falselist");
+            emitQuad(Q_IF, "", p.place, op.place, mag.place, -1);
+            emitQuad(Q_GOTO, "", "", "", "", -1);
+            sem.push(r);
+            break;
+        }
+        case A_CMP_OP: {
+            Attr op = makeAttr(K_OP);
+            op.place = my_strcmp(lastLexeme, "<>") ? "!=" : strPool.add(lastLexeme);
+            sem.push(op);
+            break;
+        }
+        case A_ADD:
+        case A_SUB:
+        case A_MUL:
+        case A_DIV: {
+            Attr right = sem.pop();
+            Attr left = sem.pop();
+            const char* oper = act == A_ADD ? "+" : act == A_SUB ? "-" : act == A_MUL ? "*" : "/";
+            const char* t = newtemp();
+            emitQuad(Q_BIN, t, left.place, oper, right.place, -1);
+            sem.push(valAttr(t));
+            break;
+        }
+        case A_PAREN: {
+            Attr e = sem.pop();
+            sem.push(valAttr(toValue(e)));
+            break;
+        }
+        case A_M: {
+            Attr m = makeAttr(K_MARK);
+            m.instr = quads.nextinstr();
+            logEvent() << "M.instr = " << m.instr << "\n";
+            sem.push(m);
+            trace << " => M.instr = " << m.instr;
+            break;
+        }
+        case A_N: {
+            int l = makelist(quads.nextinstr(), "N.nextlist");
+            emitQuad(Q_GOTO, "", "", "", "", -1);
+            sem.push(listAttr(l));
+            break;
+        }
+        default:
+            break;
+    }
+    gTrace = 0;
+}
+
+const char* tacFailReason(int lexErrors, int synErrors) {
+    if (lexErrors > 0 && synErrors > 0) return "lexical and syntax errors found";
+    if (lexErrors > 0) return "lexical errors found";
+    if (synErrors > 0) return "syntax errors found";
+    return "internal translation error";
+}
+
+void writeTacOutputs(bool accepted, int lexErrors, int synErrors) {
+    bool ok = accepted && !semFailed && sem.top == -1 && quads.n > 0;
+    for (int i = 0; ok && i < quads.n; i++)
+        if ((quads.q[i].op == Q_IF || quads.q[i].op == Q_GOTO) && quads.q[i].target < 0) ok = false;
+
+    ofstream tac("ThreeAddressCode.txt");
+    ofstream res("TACResult.txt");
+    if (ok) {
+        int last = quads.nextinstr() - 1;
+        for (int instr = FIRST_INSTR; instr <= last; instr++) { writeQuad(tac, instr); tac << "\n"; }
+        res << "TAC GENERATED: " << quads.n << " instructions (" << FIRST_INSTR << "-" << last << ")\n";
+        *gLog << "\nTAC GENERATED: " << quads.n << " instructions (" << FIRST_INSTR << "-" << last << ")\n";
+        cout << "TAC GENERATED: " << quads.n << " instructions (" << FIRST_INSTR << "-" << last << ")" << endl;
+    } else {
+        const char* reason = tacFailReason(lexErrors, synErrors);
+        res << "TAC NOT GENERATED: " << reason << "\n";
+        gLog->close();
+        gLog->open("BackpatchLog.txt");
+        *gLog << "TAC NOT GENERATED: " << reason << "\n";
+        cout << "TAC NOT GENERATED: " << reason << endl;
+    }
+    cout << "Check ThreeAddressCode.txt, BackpatchLog.txt and TACResult.txt" << endl;
+    tac.close();
+    res.close();
 }
 
 int runParser(int lexErrors) {
@@ -825,6 +1377,10 @@ int runParser(int lexErrors) {
     ofstream trace("ParseTrace.txt");
     ofstream synFile("SyntaxErrors.txt");
     ofstream resFile("ParseResult.txt");
+    ofstream logFile("BackpatchLog.txt");
+    gLog = &logFile;
+    logFile << "Backpatch log: every marker value, list created, merge and backpatch, in execution order\n";
+    logFile << "(instruction numbering starts at " << FIRST_INSTR << "; {} is the empty list)\n\n";
 
     trace << "Step | Stack (top left) | Input | Production / Action | Error\n";
     trace << "-----------------------------------------------------------------------\n";
@@ -871,6 +1427,7 @@ int runParser(int lexErrors) {
         else if (isTerminal(X)) {
             if (X == a) {
                 trace << "match " << symName(X);
+                lastLexeme = toks[pos].lexeme;
                 st.pop();
                 pos++;
                 recovering = false;
@@ -946,7 +1503,16 @@ int runParser(int lexErrors) {
     trace.close();
     synFile.close();
     resFile.close();
+
+    writeTacOutputs(accepted, lexErrors, synErrors);
+
+    logFile.close();
+    gLog = 0;
+    lastLexeme = "";
     freeTokens();
+    quads.clear();
+    listPool.clear();
+    strPool.clear();
     return 0;
 }
 
