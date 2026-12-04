@@ -1,0 +1,3 @@
+E1 line 4 col 19: unexpected ")" in Mag   [parser step 52]
+    expected one of: ID, NUM, (
+    step 52: POP Mag

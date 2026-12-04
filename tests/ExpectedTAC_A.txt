@@ -1,0 +1,36 @@
+100: total_v = 0
+101: cnt_c = 0
+102: idx_i = 1
+103: if idx_i <= limit_n goto 108
+104: goto 117
+105: t1 = idx_i + step_k
+106: idx_i = t1
+107: goto 103
+108: if idx_i > 5 goto 110
+109: goto 114
+110: t2 = idx_i * 2
+111: t3 = total_v + t2
+112: total_v = t3
+113: goto 105
+114: t4 = total_v - 1
+115: total_v = t4
+116: goto 105
+117: if total_v > 10 goto 119
+118: goto 124
+119: t5 = total_v / 2
+120: total_v = t5
+121: t6 = cnt_c + 1
+122: cnt_c = t6
+123: goto 117
+124: if cnt_c != 0 goto 126
+125: goto 129
+126: t7 = total_v + cnt_c
+127: t8 = t7 * 3
+128: total_v = t8
+129: if cnt_c > 2 goto 131
+130: goto 133
+131: t9 = 1
+132: goto 134
+133: t9 = 0
+134: done_f = t9
+135: end

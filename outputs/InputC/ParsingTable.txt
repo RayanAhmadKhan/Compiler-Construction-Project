@@ -1,0 +1,423 @@
+=== LL(1) PRODUCTIONS WITH ACTION SYMBOLS (Assignment 3, Task 2) ===
+Numbers on the left are used in the table; [A3 n] is the rule number in Assignment 3.
+1: Program -> Adadi ProgTail   [A3 1]
+2: Program -> OType FuncTail   [A3 1]
+3: ProgTail -> Marqazi ( ) CompStmt #End   [A3 2]
+4: ProgTail -> FuncTail   [A3 2]
+5: FuncTail -> ID ( ArgList ) CompStmt #End   [A3 3]
+6: Type -> Adadi   [A3 4]
+7: Type -> OType   [A3 4]
+8: OType -> Ashriya   [A3 5]
+9: OType -> Harf   [A3 5]
+10: OType -> Matn   [A3 5]
+11: OType -> Mantiqi   [A3 5]
+12: ArgList -> Arg ArgTail   [A3 6]
+13: ArgTail -> , Arg ArgTail   [A3 7]
+14: ArgTail -> epsilon   [A3 7]
+15: Arg -> Type ID   [A3 8]
+16: Declaration -> Type IdentList ::   [A3 9]
+17: IdentList -> ID IdentTail   [A3 10]
+18: IdentTail -> , IdentList   [A3 11]
+19: IdentTail -> epsilon   [A3 11]
+20: Stmt -> ForStmt #StmtCopy   [A3 12]
+21: Stmt -> WhileStmt #StmtCopy   [A3 12]
+22: Stmt -> Expr #StmtExpr ::   [A3 12]
+23: Stmt -> IfStmt #StmtCopy   [A3 12]
+24: Stmt -> CompStmt #StmtCopy   [A3 12]
+25: Stmt -> Declaration #StmtNull   [A3 12]
+26: Stmt -> :: #StmtNull   [A3 12]
+27: ForStmt -> for ( Expr #ForInit :: M OptExpr #ForCond :: M OptExpr #ForIncr N #ForBackN ) M #ForBody Stmt #ForEnd   [A3 13]
+28: OptExpr -> Expr #OptFull   [A3 14]
+29: OptExpr -> epsilon #OptEmpty   [A3 14]
+30: WhileStmt -> while M ( Expr #WhileCond ) M #WhileBody Stmt #WhileEnd   [A3 15]
+31: IfStmt -> Agar ( Expr #IfCond ) M #IfThen CompStmt #IfInh ElsePart   [A3 16]
+32: ElsePart -> Wagarna N M #ElseMark CompStmt #ElseEnd   [A3 17]
+33: ElsePart -> epsilon #ElseEmpty   [A3 17]
+34: CompStmt -> { #CompInit StmtList #CompCopy }   [A3 18]
+35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy   [A3 19]
+36: StmtList -> epsilon #ListEmpty   [A3 19]
+37: Expr -> ID #ExprId ExprTail #ExprCopyT   [A3 20]
+38: Expr -> PFactor #RvIn RvRest #ExprCopyR   [A3 20]
+39: ExprTail -> := Expr #Assign   [A3 21]
+40: ExprTail -> #TailRv RvRest #TailCopy   [A3 21]
+41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy   [A3 22]
+42: RvalueTail -> #RelLeft Compare Mag #RelEmit RvalueTail #RelCopy   [A3 23]
+43: RvalueTail -> epsilon #RelEmpty   [A3 23]
+44: Compare -> == #CmpOp   [A3 24]
+45: Compare -> < #CmpOp   [A3 24]
+46: Compare -> > #CmpOp   [A3 24]
+47: Compare -> <= #CmpOp   [A3 24]
+48: Compare -> >= #CmpOp   [A3 24]
+49: Compare -> != #CmpOp   [A3 24]
+50: Compare -> <> #CmpOp   [A3 24]
+51: Mag -> Term #MagIn MagTail #MagCopy   [A3 25]
+52: MagTail -> + Term #Add MagTail #MTCopy   [A3 26]
+53: MagTail -> - Term #Sub MagTail #MTCopy   [A3 26]
+54: MagTail -> epsilon #MTEmpty   [A3 26]
+55: Term -> Factor #TermIn TermTail #TermCopy   [A3 27]
+56: TermTail -> * Factor #Mul TermTail #TTCopy   [A3 28]
+57: TermTail -> / Factor #Div TermTail #TTCopy   [A3 28]
+58: TermTail -> epsilon #TTEmpty   [A3 28]
+59: Factor -> ID #FactorId   [A3 29]
+60: Factor -> PFactor #FactorP   [A3 29]
+61: PFactor -> ( Expr #Paren )   [A3 30]
+62: PFactor -> NUM #Num   [A3 30]
+63: M -> epsilon #M   [A3 31]
+64: N -> epsilon #N   [A3 32]
+
+=== ACTION SYMBOLS (semantic actions of the Assignment 3 SDT) ===
+#End        { backpatch(CompStmt.nextlist, nextinstr); emit("end") }
+#StmtExpr   { discard(Expr); Stmt.nextlist = {} }
+#StmtNull   { Stmt.nextlist = {} }
+#StmtCopy   { Stmt.nextlist = ForStmt/WhileStmt/IfStmt/CompStmt.nextlist }
+#ForInit    { discard(Expr1) }
+#ForCond    { if OptExpr2.empty: C.truelist = makelist(nextinstr); emit("goto _"); C.falselist = {} else (C.truelist, C.falselist) = toCond(OptExpr2) }
+#ForIncr    { if not OptExpr3.empty: discard(OptExpr3) }
+#ForBackN   { backpatch(N.nextlist, M1.instr) }
+#ForBody    { backpatch(C.truelist, M3.instr) }
+#ForEnd     { backpatch(Stmt1.nextlist, M2.instr); emit("goto" M2.instr); ForStmt.nextlist = C.falselist }
+#OptFull    { OptExpr.empty = false; copy all attributes of Expr }
+#OptEmpty   { OptExpr.empty = true }
+#WhileCond  { (C.truelist, C.falselist) = toCond(Expr) }
+#WhileBody  { backpatch(C.truelist, M2.instr) }
+#WhileEnd   { backpatch(Stmt1.nextlist, M1.instr); emit("goto" M1.instr); WhileStmt.nextlist = C.falselist }
+#IfCond     { (C.truelist, C.falselist) = toCond(Expr) }
+#IfThen     { backpatch(C.truelist, M1.instr) }
+#IfInh      { ElsePart.falselist = C.falselist; ElsePart.thenlist = CompStmt1.nextlist }
+#IfCopy     { IfStmt.nextlist = ElsePart.nextlist }
+#ElseMark   { backpatch(ElsePart.falselist, M2.instr) }
+#ElseEnd    { ElsePart.nextlist = merge(ElsePart.thenlist, N.nextlist, CompStmt2.nextlist) }
+#ElseEmpty  { ElsePart.nextlist = merge(ElsePart.thenlist, ElsePart.falselist) }
+#CompInit   { StmtList.prev = {} }
+#CompCopy   { CompStmt.nextlist = StmtList.nextlist }
+#ListMark   { backpatch(StmtList.prev, M.instr) }
+#ListPrev   { StmtList1.prev = Stmt.nextlist }
+#ListCopy   { StmtList.nextlist = StmtList1.nextlist }
+#ListEmpty  { StmtList.nextlist = StmtList.prev }
+#ExprId     { ExprTail.id = identifier.lexeme }
+#ExprCopyT  { Expr.* = ExprTail.s }
+#ExprCopyR  { Expr.* = RvRest.s }
+#RvIn       { RvRest.in = PFactor.place }
+#Assign     { emit(ExprTail.id "=" toValue(Expr1)); ExprTail.s.kind = VAL; ExprTail.s.place = ExprTail.id }
+#TailRv     { RvRest.in = ExprTail.id }
+#TailCopy   { ExprTail.s = RvRest.s }
+#TTIn       { TermTail.in = RvRest.in }
+#MTIn       { MagTail.in = TermTail.syn }
+#RTIn       { RvalueTail.i = (VAL, MagTail.syn, {}, {}) }
+#RvRestCopy { RvRest.s = RvalueTail.s }
+#RelLeft    { p = toValue(RvalueTail.i) }
+#RelEmit    { RvalueTail1.i = (REL, makelist(nextinstr), makelist(nextinstr + 1)); emit("if" p Compare.op Mag.place "goto _"); emit("goto _") }
+#RelCopy    { RvalueTail.s = RvalueTail1.s }
+#RelEmpty   { RvalueTail.s = RvalueTail.i }
+#CmpOp      { Compare.op = operator (<> is written as !=) }
+#MagIn      { MagTail.in = Term.place }
+#MagCopy    { Mag.place = MagTail.syn }
+#Add        { t = newtemp(); emit(t "=" MagTail.in "+" Term.place); MagTail1.in = t }
+#Sub        { t = newtemp(); emit(t "=" MagTail.in "-" Term.place); MagTail1.in = t }
+#MTCopy     { MagTail.syn = MagTail1.syn }
+#MTEmpty    { MagTail.syn = MagTail.in }
+#TermIn     { TermTail.in = Factor.place }
+#TermCopy   { Term.place = TermTail.syn }
+#Mul        { t = newtemp(); emit(t "=" TermTail.in "*" Factor.place); TermTail1.in = t }
+#Div        { t = newtemp(); emit(t "=" TermTail.in "/" Factor.place); TermTail1.in = t }
+#TTCopy     { TermTail.syn = TermTail1.syn }
+#TTEmpty    { TermTail.syn = TermTail.in }
+#FactorId   { Factor.place = identifier.lexeme }
+#FactorP    { Factor.place = PFactor.place }
+#Paren      { PFactor.place = toValue(Expr) }
+#Num        { PFactor.place = number.lexeme }
+#M          { M.instr = nextinstr }
+#N          { N.nextlist = makelist(nextinstr); emit("goto _") }
+
+=== FIRST SETS (action symbols derive epsilon) ===
+FIRST(Program) = { Adadi, Ashriya, Harf, Matn, Mantiqi }
+FIRST(ProgTail) = { Marqazi, ID }
+FIRST(FuncTail) = { ID }
+FIRST(Type) = { Adadi, Ashriya, Harf, Matn, Mantiqi }
+FIRST(OType) = { Ashriya, Harf, Matn, Mantiqi }
+FIRST(ArgList) = { Adadi, Ashriya, Harf, Matn, Mantiqi }
+FIRST(ArgTail) = { ,, epsilon }
+FIRST(Arg) = { Adadi, Ashriya, Harf, Matn, Mantiqi }
+FIRST(Declaration) = { Adadi, Ashriya, Harf, Matn, Mantiqi }
+FIRST(IdentList) = { ID }
+FIRST(IdentTail) = { ,, epsilon }
+FIRST(Stmt) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, {, :: }
+FIRST(ForStmt) = { for }
+FIRST(OptExpr) = { ID, NUM, (, epsilon }
+FIRST(WhileStmt) = { while }
+FIRST(IfStmt) = { Agar }
+FIRST(ElsePart) = { Wagarna, epsilon }
+FIRST(CompStmt) = { { }
+FIRST(StmtList) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, {, ::, epsilon }
+FIRST(Expr) = { ID, NUM, ( }
+FIRST(ExprTail) = { :=, ==, <, >, <=, >=, !=, <>, +, -, *, /, epsilon }
+FIRST(RvRest) = { ==, <, >, <=, >=, !=, <>, +, -, *, /, epsilon }
+FIRST(RvalueTail) = { ==, <, >, <=, >=, !=, <>, epsilon }
+FIRST(Compare) = { ==, <, >, <=, >=, !=, <> }
+FIRST(Mag) = { ID, NUM, ( }
+FIRST(MagTail) = { +, -, epsilon }
+FIRST(Term) = { ID, NUM, ( }
+FIRST(TermTail) = { *, /, epsilon }
+FIRST(Factor) = { ID, NUM, ( }
+FIRST(PFactor) = { NUM, ( }
+FIRST(M) = { epsilon }
+FIRST(N) = { epsilon }
+
+=== FOLLOW SETS ===
+FOLLOW(Program) = { $ }
+FOLLOW(ProgTail) = { $ }
+FOLLOW(FuncTail) = { $ }
+FOLLOW(Type) = { ID }
+FOLLOW(OType) = { ID }
+FOLLOW(ArgList) = { ) }
+FOLLOW(ArgTail) = { ) }
+FOLLOW(Arg) = { ), , }
+FOLLOW(Declaration) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, {, }, :: }
+FOLLOW(IdentList) = { :: }
+FOLLOW(IdentTail) = { :: }
+FOLLOW(Stmt) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, {, }, :: }
+FOLLOW(ForStmt) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, {, }, :: }
+FOLLOW(OptExpr) = { ), :: }
+FOLLOW(WhileStmt) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, {, }, :: }
+FOLLOW(IfStmt) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, {, }, :: }
+FOLLOW(ElsePart) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, {, }, :: }
+FOLLOW(CompStmt) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, Wagarna, ID, NUM, (, {, }, ::, $ }
+FOLLOW(StmtList) = { } }
+FOLLOW(Expr) = { ), :: }
+FOLLOW(ExprTail) = { ), :: }
+FOLLOW(RvRest) = { ), :: }
+FOLLOW(RvalueTail) = { ), :: }
+FOLLOW(Compare) = { ID, NUM, ( }
+FOLLOW(Mag) = { ), ::, ==, <, >, <=, >=, !=, <> }
+FOLLOW(MagTail) = { ), ::, ==, <, >, <=, >=, !=, <> }
+FOLLOW(Term) = { ), ::, ==, <, >, <=, >=, !=, <>, +, - }
+FOLLOW(TermTail) = { ), ::, ==, <, >, <=, >=, !=, <>, +, - }
+FOLLOW(Factor) = { ), ::, ==, <, >, <=, >=, !=, <>, +, -, *, / }
+FOLLOW(PFactor) = { ), ::, ==, <, >, <=, >=, !=, <>, +, -, *, / }
+FOLLOW(M) = { Adadi, Ashriya, Harf, Matn, Mantiqi, for, while, Agar, ID, NUM, (, ), {, :: }
+FOLLOW(N) = { ), { }
+
+=== TABLE M (n = production, Pop, Scan) ===
+M           Adadi    Ashriya  Harf     Matn     Mantiqi  Marqazi  for      while    Agar     Wagarna  ID       NUM      (        )        {        }        ,        ::       :=       ==       <        >        <=       >=       !=       <>       +        -        *        /        $        
+Program     1        2        2        2        2        Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+ProgTail    Scan     Scan     Scan     Scan     Scan     3        Scan     Scan     Scan     Scan     4        Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+FuncTail    Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     5        Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+Type        6        7        7        7        7        Scan     Scan     Scan     Scan     Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+OType       Scan     8        9        10       11       Scan     Scan     Scan     Scan     Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+ArgList     12       12       12       12       12       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+ArgTail     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     14       Scan     Scan     13       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+Arg         15       15       15       15       15       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      Scan     Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+Declaration 16       16       16       16       16       Scan     Pop      Pop      Pop      Scan     Pop      Pop      Pop      Scan     Pop      Pop      Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+IdentList   Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     17       Scan     Scan     Scan     Scan     Scan     Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+IdentTail   Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     18       19       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+Stmt        25       25       25       25       25       Scan     20       21       23       Scan     22       22       22       Scan     24       Pop      Scan     26       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+ForStmt     Pop      Pop      Pop      Pop      Pop      Scan     27       Pop      Pop      Scan     Pop      Pop      Pop      Scan     Pop      Pop      Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+OptExpr     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     28       28       28       29       Scan     Scan     Scan     29       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+WhileStmt   Pop      Pop      Pop      Pop      Pop      Scan     Pop      30       Pop      Scan     Pop      Pop      Pop      Scan     Pop      Pop      Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+IfStmt      Pop      Pop      Pop      Pop      Pop      Scan     Pop      Pop      31       Scan     Pop      Pop      Pop      Scan     Pop      Pop      Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+ElsePart    33       33       33       33       33       Scan     33       33       33       32       33       33       33       Scan     33       33       Scan     33       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+CompStmt    Pop      Pop      Pop      Pop      Pop      Scan     Pop      Pop      Pop      Pop      Pop      Pop      Pop      Scan     34       Pop      Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+StmtList    35       35       35       35       35       Scan     35       35       35       Scan     35       35       35       Scan     35       36       Scan     35       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+Expr        Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     37       38       38       Pop      Scan     Scan     Scan     Pop      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+ExprTail    Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     40       Scan     Scan     Scan     40       39       40       40       40       40       40       40       40       40       40       40       40       Pop      
+RvRest      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     41       Scan     Scan     Scan     41       Scan     41       41       41       41       41       41       41       41       41       41       41       Pop      
+RvalueTail  Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     43       Scan     Scan     Scan     43       Scan     42       42       42       42       42       42       42       Scan     Scan     Scan     Scan     Pop      
+Compare     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      Pop      Pop      Scan     Scan     Scan     Scan     Scan     Scan     44       45       46       47       48       49       50       Scan     Scan     Scan     Scan     Pop      
+Mag         Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     51       51       51       Pop      Scan     Scan     Scan     Pop      Scan     Pop      Pop      Pop      Pop      Pop      Pop      Pop      Scan     Scan     Scan     Scan     Pop      
+MagTail     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     54       Scan     Scan     Scan     54       Scan     54       54       54       54       54       54       54       52       53       Scan     Scan     Pop      
+Term        Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     55       55       55       Pop      Scan     Scan     Scan     Pop      Scan     Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Scan     Scan     Pop      
+TermTail    Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     58       Scan     Scan     Scan     58       Scan     58       58       58       58       58       58       58       58       58       56       57       Pop      
+Factor      Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     59       60       60       Pop      Scan     Scan     Scan     Pop      Scan     Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      
+PFactor     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     62       61       Pop      Scan     Scan     Scan     Pop      Scan     Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      Pop      
+M           63       63       63       63       63       Scan     63       63       63       Scan     63       63       63       63       63       Scan     Scan     63       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+N           Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     64       64       Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Scan     Pop      
+(column 'other' = any token outside the grammar: Scan in every row)
+
+=== TABLE M, productions only: M[NonTerminal, Terminal] = n ===
+M[Program,Adadi] = 1: Program -> Adadi ProgTail
+M[Program,Ashriya] = 2: Program -> OType FuncTail
+M[Program,Harf] = 2: Program -> OType FuncTail
+M[Program,Matn] = 2: Program -> OType FuncTail
+M[Program,Mantiqi] = 2: Program -> OType FuncTail
+M[ProgTail,Marqazi] = 3: ProgTail -> Marqazi ( ) CompStmt #End
+M[ProgTail,ID] = 4: ProgTail -> FuncTail
+M[FuncTail,ID] = 5: FuncTail -> ID ( ArgList ) CompStmt #End
+M[Type,Adadi] = 6: Type -> Adadi
+M[Type,Ashriya] = 7: Type -> OType
+M[Type,Harf] = 7: Type -> OType
+M[Type,Matn] = 7: Type -> OType
+M[Type,Mantiqi] = 7: Type -> OType
+M[OType,Ashriya] = 8: OType -> Ashriya
+M[OType,Harf] = 9: OType -> Harf
+M[OType,Matn] = 10: OType -> Matn
+M[OType,Mantiqi] = 11: OType -> Mantiqi
+M[ArgList,Adadi] = 12: ArgList -> Arg ArgTail
+M[ArgList,Ashriya] = 12: ArgList -> Arg ArgTail
+M[ArgList,Harf] = 12: ArgList -> Arg ArgTail
+M[ArgList,Matn] = 12: ArgList -> Arg ArgTail
+M[ArgList,Mantiqi] = 12: ArgList -> Arg ArgTail
+M[ArgTail,)] = 14: ArgTail -> epsilon
+M[ArgTail,,] = 13: ArgTail -> , Arg ArgTail
+M[Arg,Adadi] = 15: Arg -> Type ID
+M[Arg,Ashriya] = 15: Arg -> Type ID
+M[Arg,Harf] = 15: Arg -> Type ID
+M[Arg,Matn] = 15: Arg -> Type ID
+M[Arg,Mantiqi] = 15: Arg -> Type ID
+M[Declaration,Adadi] = 16: Declaration -> Type IdentList ::
+M[Declaration,Ashriya] = 16: Declaration -> Type IdentList ::
+M[Declaration,Harf] = 16: Declaration -> Type IdentList ::
+M[Declaration,Matn] = 16: Declaration -> Type IdentList ::
+M[Declaration,Mantiqi] = 16: Declaration -> Type IdentList ::
+M[IdentList,ID] = 17: IdentList -> ID IdentTail
+M[IdentTail,,] = 18: IdentTail -> , IdentList
+M[IdentTail,::] = 19: IdentTail -> epsilon
+M[Stmt,Adadi] = 25: Stmt -> Declaration #StmtNull
+M[Stmt,Ashriya] = 25: Stmt -> Declaration #StmtNull
+M[Stmt,Harf] = 25: Stmt -> Declaration #StmtNull
+M[Stmt,Matn] = 25: Stmt -> Declaration #StmtNull
+M[Stmt,Mantiqi] = 25: Stmt -> Declaration #StmtNull
+M[Stmt,for] = 20: Stmt -> ForStmt #StmtCopy
+M[Stmt,while] = 21: Stmt -> WhileStmt #StmtCopy
+M[Stmt,Agar] = 23: Stmt -> IfStmt #StmtCopy
+M[Stmt,ID] = 22: Stmt -> Expr #StmtExpr ::
+M[Stmt,NUM] = 22: Stmt -> Expr #StmtExpr ::
+M[Stmt,(] = 22: Stmt -> Expr #StmtExpr ::
+M[Stmt,{] = 24: Stmt -> CompStmt #StmtCopy
+M[Stmt,::] = 26: Stmt -> :: #StmtNull
+M[ForStmt,for] = 27: ForStmt -> for ( Expr #ForInit :: M OptExpr #ForCond :: M OptExpr #ForIncr N #ForBackN ) M #ForBody Stmt #ForEnd
+M[OptExpr,ID] = 28: OptExpr -> Expr #OptFull
+M[OptExpr,NUM] = 28: OptExpr -> Expr #OptFull
+M[OptExpr,(] = 28: OptExpr -> Expr #OptFull
+M[OptExpr,)] = 29: OptExpr -> epsilon #OptEmpty
+M[OptExpr,::] = 29: OptExpr -> epsilon #OptEmpty
+M[WhileStmt,while] = 30: WhileStmt -> while M ( Expr #WhileCond ) M #WhileBody Stmt #WhileEnd
+M[IfStmt,Agar] = 31: IfStmt -> Agar ( Expr #IfCond ) M #IfThen CompStmt #IfInh ElsePart
+M[ElsePart,Adadi] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,Ashriya] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,Harf] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,Matn] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,Mantiqi] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,for] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,while] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,Agar] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,Wagarna] = 32: ElsePart -> Wagarna N M #ElseMark CompStmt #ElseEnd
+M[ElsePart,ID] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,NUM] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,(] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,{] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,}] = 33: ElsePart -> epsilon #ElseEmpty
+M[ElsePart,::] = 33: ElsePart -> epsilon #ElseEmpty
+M[CompStmt,{] = 34: CompStmt -> { #CompInit StmtList #CompCopy }
+M[StmtList,Adadi] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,Ashriya] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,Harf] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,Matn] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,Mantiqi] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,for] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,while] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,Agar] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,ID] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,NUM] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,(] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,{] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[StmtList,}] = 36: StmtList -> epsilon #ListEmpty
+M[StmtList,::] = 35: StmtList -> M #ListMark Stmt #ListPrev StmtList #ListCopy
+M[Expr,ID] = 37: Expr -> ID #ExprId ExprTail #ExprCopyT
+M[Expr,NUM] = 38: Expr -> PFactor #RvIn RvRest #ExprCopyR
+M[Expr,(] = 38: Expr -> PFactor #RvIn RvRest #ExprCopyR
+M[ExprTail,)] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,::] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,:=] = 39: ExprTail -> := Expr #Assign
+M[ExprTail,==] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,<] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,>] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,<=] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,>=] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,!=] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,<>] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,+] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,-] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,*] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[ExprTail,/] = 40: ExprTail -> #TailRv RvRest #TailCopy
+M[RvRest,)] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,::] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,==] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,<] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,>] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,<=] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,>=] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,!=] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,<>] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,+] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,-] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,*] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvRest,/] = 41: RvRest -> #TTIn TermTail #MTIn MagTail #RTIn RvalueTail #RvRestCopy
+M[RvalueTail,)] = 43: RvalueTail -> epsilon #RelEmpty
+M[RvalueTail,::] = 43: RvalueTail -> epsilon #RelEmpty
+M[RvalueTail,==] = 42: RvalueTail -> #RelLeft Compare Mag #RelEmit RvalueTail #RelCopy
+M[RvalueTail,<] = 42: RvalueTail -> #RelLeft Compare Mag #RelEmit RvalueTail #RelCopy
+M[RvalueTail,>] = 42: RvalueTail -> #RelLeft Compare Mag #RelEmit RvalueTail #RelCopy
+M[RvalueTail,<=] = 42: RvalueTail -> #RelLeft Compare Mag #RelEmit RvalueTail #RelCopy
+M[RvalueTail,>=] = 42: RvalueTail -> #RelLeft Compare Mag #RelEmit RvalueTail #RelCopy
+M[RvalueTail,!=] = 42: RvalueTail -> #RelLeft Compare Mag #RelEmit RvalueTail #RelCopy
+M[RvalueTail,<>] = 42: RvalueTail -> #RelLeft Compare Mag #RelEmit RvalueTail #RelCopy
+M[Compare,==] = 44: Compare -> == #CmpOp
+M[Compare,<] = 45: Compare -> < #CmpOp
+M[Compare,>] = 46: Compare -> > #CmpOp
+M[Compare,<=] = 47: Compare -> <= #CmpOp
+M[Compare,>=] = 48: Compare -> >= #CmpOp
+M[Compare,!=] = 49: Compare -> != #CmpOp
+M[Compare,<>] = 50: Compare -> <> #CmpOp
+M[Mag,ID] = 51: Mag -> Term #MagIn MagTail #MagCopy
+M[Mag,NUM] = 51: Mag -> Term #MagIn MagTail #MagCopy
+M[Mag,(] = 51: Mag -> Term #MagIn MagTail #MagCopy
+M[MagTail,)] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,::] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,==] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,<] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,>] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,<=] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,>=] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,!=] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,<>] = 54: MagTail -> epsilon #MTEmpty
+M[MagTail,+] = 52: MagTail -> + Term #Add MagTail #MTCopy
+M[MagTail,-] = 53: MagTail -> - Term #Sub MagTail #MTCopy
+M[Term,ID] = 55: Term -> Factor #TermIn TermTail #TermCopy
+M[Term,NUM] = 55: Term -> Factor #TermIn TermTail #TermCopy
+M[Term,(] = 55: Term -> Factor #TermIn TermTail #TermCopy
+M[TermTail,)] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,::] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,==] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,<] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,>] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,<=] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,>=] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,!=] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,<>] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,+] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,-] = 58: TermTail -> epsilon #TTEmpty
+M[TermTail,*] = 56: TermTail -> * Factor #Mul TermTail #TTCopy
+M[TermTail,/] = 57: TermTail -> / Factor #Div TermTail #TTCopy
+M[Factor,ID] = 59: Factor -> ID #FactorId
+M[Factor,NUM] = 60: Factor -> PFactor #FactorP
+M[Factor,(] = 60: Factor -> PFactor #FactorP
+M[PFactor,NUM] = 62: PFactor -> NUM #Num
+M[PFactor,(] = 61: PFactor -> ( Expr #Paren )
+M[M,Adadi] = 63: M -> epsilon #M
+M[M,Ashriya] = 63: M -> epsilon #M
+M[M,Harf] = 63: M -> epsilon #M
+M[M,Matn] = 63: M -> epsilon #M
+M[M,Mantiqi] = 63: M -> epsilon #M
+M[M,for] = 63: M -> epsilon #M
+M[M,while] = 63: M -> epsilon #M
+M[M,Agar] = 63: M -> epsilon #M
+M[M,ID] = 63: M -> epsilon #M
+M[M,NUM] = 63: M -> epsilon #M
+M[M,(] = 63: M -> epsilon #M
+M[M,)] = 63: M -> epsilon #M
+M[M,{] = 63: M -> epsilon #M
+M[M,::] = 63: M -> epsilon #M
+M[N,)] = 64: N -> epsilon #N
+M[N,{] = 64: N -> epsilon #N
+
+Table conflicts: 0  (grammar is LL(1))

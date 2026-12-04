@@ -1,0 +1,14 @@
+Adadi Marqazi ( )
+{
+    Adadi a_x, b_y, c_z ::
+    a_x := b_y := 4 ::
+    for ( c_z := 0 :: c_z < a_x :: )
+    {
+        c_z := c_z + 2 ::
+    }
+    while ( b_y )
+    {
+        b_y := b_y - 1 ::
+        ::
+    }
+}

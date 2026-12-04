@@ -1,0 +1,8 @@
+Adadi Marqazi ( )
+{
+    Adadi a_x ::
+    while ( a_x < )
+    {
+        a_x := a_x + 1 ::
+    }
+}

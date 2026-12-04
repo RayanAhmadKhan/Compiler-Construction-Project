@@ -1,0 +1,35 @@
+Backpatch log: every marker value, list created, merge and backpatch, in execution order
+(instruction numbering starts at 100; {} is the empty list)
+
+  1. M.instr = 100
+  2. backpatch({}, 100)
+  3. M.instr = 100
+  4. backpatch({}, 100)
+  5. M.instr = 102
+  6. backpatch({}, 102)
+  7. M.instr = 103
+  8. makelist(103) = {103}   [RvalueTail.truelist]
+  9. makelist(104) = {104}   [RvalueTail.falselist]
+ 10. M.instr = 105
+ 11. makelist(105) = {105}   [N.nextlist]
+ 12. backpatch({105}, 103)   -> 105: goto 103
+ 13. M.instr = 106
+ 14. backpatch({103}, 106)   -> 103: if c_z < a_x goto 106
+ 15. M.instr = 106
+ 16. backpatch({}, 106)
+ 17. backpatch({}, 105)
+ 18. M.instr = 109
+ 19. backpatch({104}, 109)   -> 104: goto 109
+ 20. M.instr = 109
+ 21. makelist(109) = {109}   [C.truelist (toCond)]
+ 22. makelist(110) = {110}   [C.falselist (toCond)]
+ 23. M.instr = 111
+ 24. backpatch({109}, 111)   -> 109: if b_y != 0 goto 111
+ 25. M.instr = 111
+ 26. backpatch({}, 111)
+ 27. M.instr = 113
+ 28. backpatch({}, 113)
+ 29. backpatch({}, 109)
+ 30. backpatch({110}, 114)   -> 110: goto 114
+
+TAC GENERATED: 15 instructions (100-114)

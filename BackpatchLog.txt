@@ -1,0 +1,66 @@
+Backpatch log: every marker value, list created, merge and backpatch, in execution order
+(instruction numbering starts at 100; {} is the empty list)
+
+  1. M.instr = 100
+  2. backpatch({}, 100)
+  3. M.instr = 100
+  4. backpatch({}, 100)
+  5. M.instr = 100
+  6. backpatch({}, 100)
+  7. M.instr = 101
+  8. backpatch({}, 101)
+  9. M.instr = 102
+ 10. backpatch({}, 102)
+ 11. M.instr = 103
+ 12. makelist(103) = {103}   [RvalueTail.truelist]
+ 13. makelist(104) = {104}   [RvalueTail.falselist]
+ 14. M.instr = 105
+ 15. makelist(107) = {107}   [N.nextlist]
+ 16. backpatch({107}, 103)   -> 107: goto 103
+ 17. M.instr = 108
+ 18. backpatch({103}, 108)   -> 103: if idx_i <= limit_n goto 108
+ 19. M.instr = 108
+ 20. backpatch({}, 108)
+ 21. makelist(108) = {108}   [RvalueTail.truelist]
+ 22. makelist(109) = {109}   [RvalueTail.falselist]
+ 23. M.instr = 110
+ 24. backpatch({108}, 110)   -> 108: if idx_i > 5 goto 110
+ 25. M.instr = 110
+ 26. backpatch({}, 110)
+ 27. makelist(113) = {113}   [N.nextlist]
+ 28. M.instr = 114
+ 29. backpatch({109}, 114)   -> 109: goto 114
+ 30. M.instr = 114
+ 31. backpatch({}, 114)
+ 32. merge({}, {113}, {}) = {113}   [ElsePart.nextlist]
+ 33. backpatch({113}, 105)   -> 113: goto 105
+ 34. M.instr = 117
+ 35. backpatch({104}, 117)   -> 104: goto 117
+ 36. M.instr = 117
+ 37. makelist(117) = {117}   [RvalueTail.truelist]
+ 38. makelist(118) = {118}   [RvalueTail.falselist]
+ 39. M.instr = 119
+ 40. backpatch({117}, 119)   -> 117: if total_v > 10 goto 119
+ 41. M.instr = 119
+ 42. backpatch({}, 119)
+ 43. M.instr = 121
+ 44. backpatch({}, 121)
+ 45. backpatch({}, 117)
+ 46. M.instr = 124
+ 47. backpatch({118}, 124)   -> 118: goto 124
+ 48. makelist(124) = {124}   [RvalueTail.truelist]
+ 49. makelist(125) = {125}   [RvalueTail.falselist]
+ 50. M.instr = 126
+ 51. backpatch({124}, 126)   -> 124: if cnt_c != 0 goto 126
+ 52. M.instr = 126
+ 53. backpatch({}, 126)
+ 54. merge({}, {125}) = {125}   [ElsePart.nextlist]
+ 55. M.instr = 129
+ 56. backpatch({125}, 129)   -> 125: goto 129
+ 57. makelist(129) = {129}   [RvalueTail.truelist]
+ 58. makelist(130) = {130}   [RvalueTail.falselist]
+ 59. backpatch({129}, 131)   -> 129: if cnt_c > 2 goto 131
+ 60. backpatch({130}, 133)   -> 130: goto 133
+ 61. backpatch({}, 135)
+
+TAC GENERATED: 36 instructions (100-135)

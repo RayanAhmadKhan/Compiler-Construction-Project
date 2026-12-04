@@ -1,6 +1,28 @@
-Adadi sum_val ( Adadi first_arg , Ashriya second_arg )
+Adadi sum_val ( Adadi limit_n , Adadi step_k )
 {
-Adadi first_val, total_val ::
-first_val := first_arg + 2 * 3 ::
-total_val := first_val - 1 ::
+    Adadi total_v, idx_i, cnt_c ::
+    Mantiqi done_f ::
+    total_v := 0 ::
+    cnt_c := 0 ::
+    for ( idx_i := 1 :: idx_i <= limit_n :: idx_i := idx_i + step_k )
+    {
+        Agar ( idx_i > 5 )
+        {
+            total_v := total_v + idx_i * 2 ::
+        }
+        Wagarna
+        {
+            total_v := total_v - 1 ::
+        }
+    }
+    while ( total_v > 10 )
+    {
+        total_v := total_v / 2 ::
+        cnt_c := cnt_c + 1 ::
+    }
+    Agar ( cnt_c != 0 )
+    {
+        total_v := ( total_v + cnt_c ) * 3 ::
+    }
+    done_f := cnt_c > 2 ::
 }
