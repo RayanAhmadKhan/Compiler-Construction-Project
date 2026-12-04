@@ -294,14 +294,31 @@ enum Sym {
     T_UNKNOWN,
     T_COUNT,
 
-    N_PROGRAM = T_COUNT, N_PROGTAIL, N_FUNCREST, N_ARGLIST, N_ARGLISTP, N_ARG,
-    N_DECL, N_IDENTLIST, N_IDENTLISTP, N_TYPE, N_STMT, N_FOR, N_OPTEXPR,
-    N_WHILE, N_IF, N_ELSE, N_COMP, N_STMTLIST, N_EXPR, N_EXPRREST, N_RVTAIL,
-    N_RVALUEP, N_COMPARE, N_MAG, N_MAGP, N_TERM, N_TERMP, N_FACTOR,
+    N_PROGRAM = T_COUNT, N_PROGTAIL, N_FUNCTAIL, N_TYPE, N_OTYPE, N_ARGLIST, N_ARGTAIL,
+    N_ARG, N_DECL, N_IDENTLIST, N_IDENTTAIL, N_STMT, N_FOR, N_OPTEXPR, N_WHILE, N_IF,
+    N_ELSE, N_COMP, N_STMTLIST, N_EXPR, N_EXPRTAIL, N_RVREST, N_RVTAIL, N_COMPARE,
+    N_MAG, N_MAGTAIL, N_TERM, N_TERMTAIL, N_FACTOR, N_PFACTOR, N_M, N_N,
+
+    ACT_BASE,
+    A_END = ACT_BASE, A_STMT_EXPR, A_STMT_NULL, A_STMT_COPY,
+    A_FOR_INIT, A_FOR_COND, A_FOR_INCR, A_FOR_BACKN, A_FOR_BODY, A_FOR_END,
+    A_OPT_FULL, A_OPT_EMPTY,
+    A_WHILE_COND, A_WHILE_BODY, A_WHILE_END,
+    A_IF_COND, A_IF_THEN, A_IF_INH, A_IF_COPY,
+    A_ELSE_MARK, A_ELSE_END, A_ELSE_EMPTY,
+    A_COMP_INIT, A_COMP_COPY,
+    A_LIST_MARK, A_LIST_PREV, A_LIST_COPY, A_LIST_EMPTY,
+    A_EXPR_ID, A_EXPR_COPY_T, A_EXPR_COPY_R, A_RV_IN,
+    A_ASSIGN, A_TAIL_RV, A_TAIL_COPY,
+    A_TT_IN, A_MT_IN, A_RT_IN, A_RVREST_COPY,
+    A_REL_LEFT, A_REL_EMIT, A_REL_COPY, A_REL_EMPTY, A_CMP_OP,
+    A_MAG_IN, A_MAG_COPY, A_ADD, A_SUB, A_MT_COPY, A_MT_EMPTY,
+    A_TERM_IN, A_TERM_COPY, A_MUL, A_DIV, A_TTAIL_COPY, A_TT_EMPTY,
+    A_FACTOR_ID, A_FACTOR_P, A_PAREN, A_NUM, A_M, A_N,
     SYM_COUNT
 };
 
-const char* symNames[SYM_COUNT] = {
+const char* gramNames[ACT_BASE] = {
     "Adadi", "Ashriya", "Harf", "Matn", "Mantiqi", "Marqazi",
     "for", "while", "Agar", "Wagarna",
     "ID", "NUM",
@@ -309,84 +326,166 @@ const char* symNames[SYM_COUNT] = {
     "==", "<", ">", "<=", ">=", "!=", "<>",
     "+", "-", "*", "/",
     "$", "other",
-    "Program", "ProgTail", "FuncRest", "ArgList", "ArgList'", "Arg",
-    "Declaration", "IdentList", "IdentList'", "Type", "Stmt", "ForStmt", "OptExpr",
-    "WhileStmt", "IfStmt", "ElsePart", "CompStmt", "StmtList", "Expr", "ExprRest", "RvTail",
-    "Rvalue'", "Compare", "Mag", "Mag'", "Term", "Term'", "Factor"
+    "Program", "ProgTail", "FuncTail", "Type", "OType", "ArgList", "ArgTail",
+    "Arg", "Declaration", "IdentList", "IdentTail", "Stmt", "ForStmt", "OptExpr", "WhileStmt", "IfStmt",
+    "ElsePart", "CompStmt", "StmtList", "Expr", "ExprTail", "RvRest", "RvalueTail", "Compare",
+    "Mag", "MagTail", "Term", "TermTail", "Factor", "PFactor", "M", "N"
 };
+
+struct ActInfo { const char* name; const char* sdt; };
+
+const ActInfo actInfo[] = {
+    {"#End",        "backpatch(CompStmt.nextlist, nextinstr); emit(\"end\")"},
+    {"#StmtExpr",   "discard(Expr); Stmt.nextlist = {}"},
+    {"#StmtNull",   "Stmt.nextlist = {}"},
+    {"#StmtCopy",   "Stmt.nextlist = ForStmt/WhileStmt/IfStmt/CompStmt.nextlist"},
+    {"#ForInit",    "discard(Expr1)"},
+    {"#ForCond",    "if OptExpr2.empty: C.truelist = makelist(nextinstr); emit(\"goto _\"); C.falselist = {} else (C.truelist, C.falselist) = toCond(OptExpr2)"},
+    {"#ForIncr",    "if not OptExpr3.empty: discard(OptExpr3)"},
+    {"#ForBackN",   "backpatch(N.nextlist, M1.instr)"},
+    {"#ForBody",    "backpatch(C.truelist, M3.instr)"},
+    {"#ForEnd",     "backpatch(Stmt1.nextlist, M2.instr); emit(\"goto\" M2.instr); ForStmt.nextlist = C.falselist"},
+    {"#OptFull",    "OptExpr.empty = false; copy all attributes of Expr"},
+    {"#OptEmpty",   "OptExpr.empty = true"},
+    {"#WhileCond",  "(C.truelist, C.falselist) = toCond(Expr)"},
+    {"#WhileBody",  "backpatch(C.truelist, M2.instr)"},
+    {"#WhileEnd",   "backpatch(Stmt1.nextlist, M1.instr); emit(\"goto\" M1.instr); WhileStmt.nextlist = C.falselist"},
+    {"#IfCond",     "(C.truelist, C.falselist) = toCond(Expr)"},
+    {"#IfThen",     "backpatch(C.truelist, M1.instr)"},
+    {"#IfInh",      "ElsePart.falselist = C.falselist; ElsePart.thenlist = CompStmt1.nextlist"},
+    {"#IfCopy",     "IfStmt.nextlist = ElsePart.nextlist"},
+    {"#ElseMark",   "backpatch(ElsePart.falselist, M2.instr)"},
+    {"#ElseEnd",    "ElsePart.nextlist = merge(ElsePart.thenlist, N.nextlist, CompStmt2.nextlist)"},
+    {"#ElseEmpty",  "ElsePart.nextlist = merge(ElsePart.thenlist, ElsePart.falselist)"},
+    {"#CompInit",   "StmtList.prev = {}"},
+    {"#CompCopy",   "CompStmt.nextlist = StmtList.nextlist"},
+    {"#ListMark",   "backpatch(StmtList.prev, M.instr)"},
+    {"#ListPrev",   "StmtList1.prev = Stmt.nextlist"},
+    {"#ListCopy",   "StmtList.nextlist = StmtList1.nextlist"},
+    {"#ListEmpty",  "StmtList.nextlist = StmtList.prev"},
+    {"#ExprId",     "ExprTail.id = identifier.lexeme"},
+    {"#ExprCopyT",  "Expr.* = ExprTail.s"},
+    {"#ExprCopyR",  "Expr.* = RvRest.s"},
+    {"#RvIn",       "RvRest.in = PFactor.place"},
+    {"#Assign",     "emit(ExprTail.id \"=\" toValue(Expr1)); ExprTail.s.kind = VAL; ExprTail.s.place = ExprTail.id"},
+    {"#TailRv",     "RvRest.in = ExprTail.id"},
+    {"#TailCopy",   "ExprTail.s = RvRest.s"},
+    {"#TTIn",       "TermTail.in = RvRest.in"},
+    {"#MTIn",       "MagTail.in = TermTail.syn"},
+    {"#RTIn",       "RvalueTail.i = (VAL, MagTail.syn, {}, {})"},
+    {"#RvRestCopy", "RvRest.s = RvalueTail.s"},
+    {"#RelLeft",    "p = toValue(RvalueTail.i)"},
+    {"#RelEmit",    "RvalueTail1.i = (REL, makelist(nextinstr), makelist(nextinstr + 1)); emit(\"if\" p Compare.op Mag.place \"goto _\"); emit(\"goto _\")"},
+    {"#RelCopy",    "RvalueTail.s = RvalueTail1.s"},
+    {"#RelEmpty",   "RvalueTail.s = RvalueTail.i"},
+    {"#CmpOp",      "Compare.op = operator (<> is written as !=)"},
+    {"#MagIn",      "MagTail.in = Term.place"},
+    {"#MagCopy",    "Mag.place = MagTail.syn"},
+    {"#Add",        "t = newtemp(); emit(t \"=\" MagTail.in \"+\" Term.place); MagTail1.in = t"},
+    {"#Sub",        "t = newtemp(); emit(t \"=\" MagTail.in \"-\" Term.place); MagTail1.in = t"},
+    {"#MTCopy",     "MagTail.syn = MagTail1.syn"},
+    {"#MTEmpty",    "MagTail.syn = MagTail.in"},
+    {"#TermIn",     "TermTail.in = Factor.place"},
+    {"#TermCopy",   "Term.place = TermTail.syn"},
+    {"#Mul",        "t = newtemp(); emit(t \"=\" TermTail.in \"*\" Factor.place); TermTail1.in = t"},
+    {"#Div",        "t = newtemp(); emit(t \"=\" TermTail.in \"/\" Factor.place); TermTail1.in = t"},
+    {"#TTCopy",     "TermTail.syn = TermTail1.syn"},
+    {"#TTEmpty",    "TermTail.syn = TermTail.in"},
+    {"#FactorId",   "Factor.place = identifier.lexeme"},
+    {"#FactorP",    "Factor.place = PFactor.place"},
+    {"#Paren",      "PFactor.place = toValue(Expr)"},
+    {"#Num",        "PFactor.place = number.lexeme"},
+    {"#M",          "M.instr = nextinstr"},
+    {"#N",          "N.nextlist = makelist(nextinstr); emit(\"goto _\")"}
+};
+static_assert(sizeof(actInfo) / sizeof(actInfo[0]) == SYM_COUNT - ACT_BASE, "one ActInfo per action symbol");
+
+bool isTerminal(int s) { return s < T_COUNT; }
+bool isAction(int s) { return s >= ACT_BASE; }
+bool isNonTerminal(int s) { return s >= T_COUNT && s < ACT_BASE; }
+
+const char* symName(int s) { return isAction(s) ? actInfo[s - ACT_BASE].name : gramNames[s]; }
+
+const int MAX_RHS = 20;
 
 struct Prod {
     int lhs;
+    int a3Rule;
     int len;
-    int rhs[10];
+    int rhs[MAX_RHS];
 };
 
 const Prod prods[] = {
-     {0, 0, {}},
-     {N_PROGRAM, 2, {T_ADADI, N_PROGTAIL}},
-     {N_PROGRAM, 2, {T_ASHRIYA, N_FUNCREST}},
-     {N_PROGRAM, 2, {T_HARF, N_FUNCREST}},
-     {N_PROGRAM, 2, {T_MATN, N_FUNCREST}},
-     {N_PROGRAM, 2, {T_MANTIQI, N_FUNCREST}},
-     {N_PROGTAIL, 4, {T_MARQAZI, T_LPAREN, T_RPAREN, N_COMP}},
-     {N_PROGTAIL, 1, {N_FUNCREST}},
-     {N_FUNCREST, 5, {T_ID, T_LPAREN, N_ARGLIST, T_RPAREN, N_COMP}},
-     {N_ARGLIST, 2, {N_ARG, N_ARGLISTP}},
-     {N_ARGLISTP, 3, {T_COMMA, N_ARG, N_ARGLISTP}},
-     {N_ARGLISTP, 0, {}},
-     {N_ARG, 2, {N_TYPE, T_ID}},
-     {N_DECL, 3, {N_TYPE, N_IDENTLIST, T_DCOLON}},
-     {N_IDENTLIST, 2, {T_ID, N_IDENTLISTP}},
-     {N_IDENTLISTP, 2, {T_COMMA, N_IDENTLIST}},
-     {N_IDENTLISTP, 0, {}},
-     {N_TYPE, 1, {T_ADADI}},
-     {N_TYPE, 1, {T_ASHRIYA}},
-     {N_TYPE, 1, {T_HARF}},
-     {N_TYPE, 1, {T_MATN}},
-     {N_TYPE, 1, {T_MANTIQI}},
-     {N_STMT, 1, {N_FOR}},
-     {N_STMT, 1, {N_WHILE}},
-     {N_STMT, 2, {N_EXPR, T_DCOLON}},
-     {N_STMT, 1, {N_IF}},
-     {N_STMT, 1, {N_COMP}},
-     {N_STMT, 1, {N_DECL}},
-     {N_STMT, 1, {T_DCOLON}},
-     {N_FOR, 9, {T_FOR, T_LPAREN, N_EXPR, T_DCOLON, N_OPTEXPR, T_DCOLON, N_OPTEXPR, T_RPAREN, N_STMT}},
-     {N_OPTEXPR, 1, {N_EXPR}},
-     {N_OPTEXPR, 0, {}},
-     {N_WHILE, 5, {T_WHILE, T_LPAREN, N_EXPR, T_RPAREN, N_STMT}},
-     {N_IF, 6, {T_AGAR, T_LPAREN, N_EXPR, T_RPAREN, N_COMP, N_ELSE}},
-     {N_ELSE, 2, {T_WAGARNA, N_COMP}},
-     {N_ELSE, 0, {}},
-     {N_COMP, 3, {T_LBRACE, N_STMTLIST, T_RBRACE}},
-     {N_STMTLIST, 2, {N_STMT, N_STMTLIST}},
-     {N_STMTLIST, 0, {}},
-     {N_EXPR, 2, {T_ID, N_EXPRREST}},
-     {N_EXPR, 2, {T_NUM, N_RVTAIL}},
-     {N_EXPR, 4, {T_LPAREN, N_EXPR, T_RPAREN, N_RVTAIL}},
-     {N_EXPRREST, 2, {T_ASSIGN, N_EXPR}},
-     {N_EXPRREST, 1, {N_RVTAIL}},
-     {N_RVTAIL, 3, {N_TERMP, N_MAGP, N_RVALUEP}},
-     {N_RVALUEP, 3, {N_COMPARE, N_MAG, N_RVALUEP}},
-     {N_RVALUEP, 0, {}},
-     {N_COMPARE, 1, {T_EQ}},
-     {N_COMPARE, 1, {T_LT}},
-     {N_COMPARE, 1, {T_GT}},
-     {N_COMPARE, 1, {T_LE}},
-     {N_COMPARE, 1, {T_GE}},
-     {N_COMPARE, 1, {T_NE}},
-     {N_COMPARE, 1, {T_DIAMOND}},
-     {N_MAG, 2, {N_TERM, N_MAGP}},
-     {N_MAGP, 3, {T_PLUS, N_TERM, N_MAGP}},
-     {N_MAGP, 3, {T_MINUS, N_TERM, N_MAGP}},
-     {N_MAGP, 0, {}},
-     {N_TERM, 2, {N_FACTOR, N_TERMP}},
-     {N_TERMP, 3, {T_STAR, N_FACTOR, N_TERMP}},
-     {N_TERMP, 3, {T_SLASH, N_FACTOR, N_TERMP}},
-     {N_TERMP, 0, {}},
-     {N_FACTOR, 3, {T_LPAREN, N_EXPR, T_RPAREN}},
-     {N_FACTOR, 1, {T_ID}},
-     {N_FACTOR, 1, {T_NUM}}
+    {0, 0, 0, {}},
+    {N_PROGRAM,   1, 2, {T_ADADI, N_PROGTAIL}},
+    {N_PROGRAM,   1, 2, {N_OTYPE, N_FUNCTAIL}},
+    {N_PROGTAIL,  2, 5, {T_MARQAZI, T_LPAREN, T_RPAREN, N_COMP, A_END}},
+    {N_PROGTAIL,  2, 1, {N_FUNCTAIL}},
+    {N_FUNCTAIL,  3, 6, {T_ID, T_LPAREN, N_ARGLIST, T_RPAREN, N_COMP, A_END}},
+    {N_TYPE,      4, 1, {T_ADADI}},
+    {N_TYPE,      4, 1, {N_OTYPE}},
+    {N_OTYPE,     5, 1, {T_ASHRIYA}},
+    {N_OTYPE,     5, 1, {T_HARF}},
+    {N_OTYPE,     5, 1, {T_MATN}},
+    {N_OTYPE,     5, 1, {T_MANTIQI}},
+    {N_ARGLIST,   6, 2, {N_ARG, N_ARGTAIL}},
+    {N_ARGTAIL,   7, 3, {T_COMMA, N_ARG, N_ARGTAIL}},
+    {N_ARGTAIL,   7, 0, {}},
+    {N_ARG,       8, 2, {N_TYPE, T_ID}},
+    {N_DECL,      9, 3, {N_TYPE, N_IDENTLIST, T_DCOLON}},
+    {N_IDENTLIST, 10, 2, {T_ID, N_IDENTTAIL}},
+    {N_IDENTTAIL, 11, 2, {T_COMMA, N_IDENTLIST}},
+    {N_IDENTTAIL, 11, 0, {}},
+    {N_STMT,      12, 2, {N_FOR, A_STMT_COPY}},
+    {N_STMT,      12, 2, {N_WHILE, A_STMT_COPY}},
+    {N_STMT,      12, 3, {N_EXPR, A_STMT_EXPR, T_DCOLON}},
+    {N_STMT,      12, 2, {N_IF, A_STMT_COPY}},
+    {N_STMT,      12, 2, {N_COMP, A_STMT_COPY}},
+    {N_STMT,      12, 2, {N_DECL, A_STMT_NULL}},
+    {N_STMT,      12, 2, {T_DCOLON, A_STMT_NULL}},
+    {N_FOR,       13, 18, {T_FOR, T_LPAREN, N_EXPR, A_FOR_INIT, T_DCOLON,
+                           N_M, N_OPTEXPR, A_FOR_COND, T_DCOLON,
+                           N_M, N_OPTEXPR, A_FOR_INCR, N_N, A_FOR_BACKN, T_RPAREN,
+                           N_M, A_FOR_BODY, N_STMT}},
+    {N_OPTEXPR,   14, 2, {N_EXPR, A_OPT_FULL}},
+    {N_OPTEXPR,   14, 1, {A_OPT_EMPTY}},
+    {N_WHILE,     15, 10, {T_WHILE, N_M, T_LPAREN, N_EXPR, A_WHILE_COND, T_RPAREN,
+                           N_M, A_WHILE_BODY, N_STMT, A_WHILE_END}},
+    {N_IF,        16, 10, {T_AGAR, T_LPAREN, N_EXPR, A_IF_COND, T_RPAREN,
+                           N_M, A_IF_THEN, N_COMP, A_IF_INH, N_ELSE}},
+    {N_ELSE,      17, 6, {T_WAGARNA, N_N, N_M, A_ELSE_MARK, N_COMP, A_ELSE_END}},
+    {N_ELSE,      17, 1, {A_ELSE_EMPTY}},
+    {N_COMP,      18, 5, {T_LBRACE, A_COMP_INIT, N_STMTLIST, A_COMP_COPY, T_RBRACE}},
+    {N_STMTLIST,  19, 6, {N_M, A_LIST_MARK, N_STMT, A_LIST_PREV, N_STMTLIST, A_LIST_COPY}},
+    {N_STMTLIST,  19, 1, {A_LIST_EMPTY}},
+    {N_EXPR,      20, 4, {T_ID, A_EXPR_ID, N_EXPRTAIL, A_EXPR_COPY_T}},
+    {N_EXPR,      20, 4, {N_PFACTOR, A_RV_IN, N_RVREST, A_EXPR_COPY_R}},
+    {N_EXPRTAIL,  21, 3, {T_ASSIGN, N_EXPR, A_ASSIGN}},
+    {N_EXPRTAIL,  21, 3, {A_TAIL_RV, N_RVREST, A_TAIL_COPY}},
+    {N_RVREST,    22, 7, {A_TT_IN, N_TERMTAIL, A_MT_IN, N_MAGTAIL, A_RT_IN, N_RVTAIL, A_RVREST_COPY}},
+    {N_RVTAIL,    23, 6, {A_REL_LEFT, N_COMPARE, N_MAG, A_REL_EMIT, N_RVTAIL, A_REL_COPY}},
+    {N_RVTAIL,    23, 1, {A_REL_EMPTY}},
+    {N_COMPARE,   24, 2, {T_EQ, A_CMP_OP}},
+    {N_COMPARE,   24, 2, {T_LT, A_CMP_OP}},
+    {N_COMPARE,   24, 2, {T_GT, A_CMP_OP}},
+    {N_COMPARE,   24, 2, {T_LE, A_CMP_OP}},
+    {N_COMPARE,   24, 2, {T_GE, A_CMP_OP}},
+    {N_COMPARE,   24, 2, {T_NE, A_CMP_OP}},
+    {N_COMPARE,   24, 2, {T_DIAMOND, A_CMP_OP}},
+    {N_MAG,       25, 4, {N_TERM, A_MAG_IN, N_MAGTAIL, A_MAG_COPY}},
+    {N_MAGTAIL,   26, 5, {T_PLUS, N_TERM, A_ADD, N_MAGTAIL, A_MT_COPY}},
+    {N_MAGTAIL,   26, 5, {T_MINUS, N_TERM, A_SUB, N_MAGTAIL, A_MT_COPY}},
+    {N_MAGTAIL,   26, 1, {A_MT_EMPTY}},
+    {N_TERM,      27, 4, {N_FACTOR, A_TERM_IN, N_TERMTAIL, A_TERM_COPY}},
+    {N_TERMTAIL,  28, 5, {T_STAR, N_FACTOR, A_MUL, N_TERMTAIL, A_TTAIL_COPY}},
+    {N_TERMTAIL,  28, 5, {T_SLASH, N_FACTOR, A_DIV, N_TERMTAIL, A_TTAIL_COPY}},
+    {N_TERMTAIL,  28, 1, {A_TT_EMPTY}},
+    {N_FACTOR,    29, 2, {T_ID, A_FACTOR_ID}},
+    {N_FACTOR,    29, 2, {N_PFACTOR, A_FACTOR_P}},
+    {N_PFACTOR,   30, 4, {T_LPAREN, N_EXPR, A_PAREN, T_RPAREN}},
+    {N_PFACTOR,   30, 2, {T_NUM, A_NUM}},
+    {N_M,         31, 1, {A_M}},
+    {N_N,         32, 1, {A_N}}
 };
 const int NUM_PRODS = sizeof(prods) / sizeof(prods[0]);
 
@@ -395,14 +494,14 @@ bool firstSet[SYM_COUNT][T_COUNT];
 bool followSet[SYM_COUNT][T_COUNT];
 int  parseTable[SYM_COUNT][T_COUNT];
 
-bool isTerminal(int s) { return s < T_COUNT; }
-
 void writeProd(ostream& os, int p) {
-    os << symNames[prods[p].lhs] << " -> ";
-    if (prods[p].len == 0) { os << "epsilon"; return; }
+    os << symName(prods[p].lhs) << " -> ";
+    bool onlyActions = true;
+    for (int i = 0; i < prods[p].len; i++) if (!isAction(prods[p].rhs[i])) onlyActions = false;
+    if (onlyActions) os << "epsilon";
     for (int i = 0; i < prods[p].len; i++) {
-        if (i) os << " ";
-        os << symNames[prods[p].rhs[i]];
+        if (i || onlyActions) os << " ";
+        os << symName(prods[p].rhs[i]);
     }
 }
 
@@ -418,7 +517,7 @@ void firstOfRhs(int p, bool out[T_COUNT], bool& rhsNullable) {
 
 int buildParserTables() {
     for (int s = 0; s < SYM_COUNT; s++) {
-        nullable[s] = false;
+        nullable[s] = isAction(s);
         for (int t = 0; t < T_COUNT; t++) { firstSet[s][t] = false; followSet[s][t] = false; parseTable[s][t] = -1; }
     }
     for (int t = 0; t < T_COUNT; t++) firstSet[t][t] = true;
@@ -455,7 +554,7 @@ int buildParserTables() {
         for (int p = 1; p < NUM_PRODS; p++) {
             for (int i = 0; i < prods[p].len; i++) {
                 int B = prods[p].rhs[i];
-                if (isTerminal(B)) continue;
+                if (!isNonTerminal(B)) continue;
                 bool restNullable = true;
                 for (int j = i + 1; j < prods[p].len; j++) {
                     int Y = prods[p].rhs[j];
@@ -492,33 +591,47 @@ bool isPopBox(int A, int t) { return followSet[A][t] || t == T_END; }
 
 void dumpTables(int conflicts) {
     ofstream out("ParsingTable.txt");
-    out << "=== LL(1) PRODUCTIONS (numbers used in the table) ===\n";
-    for (int p = 1; p < NUM_PRODS; p++) { out << p << ": "; writeProd(out, p); out << "\n"; }
+    out << "=== LL(1) PRODUCTIONS WITH ACTION SYMBOLS (Assignment 3, Task 2) ===\n";
+    out << "Numbers on the left are used in the table; [A3 n] is the rule number in Assignment 3.\n";
+    for (int p = 1; p < NUM_PRODS; p++) {
+        out << p << ": ";
+        writeProd(out, p);
+        out << "   [A3 " << prods[p].a3Rule << "]\n";
+    }
 
-    out << "\n=== FIRST SETS ===\n";
-    for (int s = T_COUNT; s < SYM_COUNT; s++) {
-        out << "FIRST(" << symNames[s] << ") = { ";
+    out << "\n=== ACTION SYMBOLS (semantic actions of the Assignment 3 SDT) ===\n";
+    for (int a = ACT_BASE; a < SYM_COUNT; a++) {
+        out.setf(ios::left);
+        out.width(12);
+        out << symName(a);
+        out.unsetf(ios::left);
+        out << "{ " << actInfo[a - ACT_BASE].sdt << " }\n";
+    }
+
+    out << "\n=== FIRST SETS (action symbols derive epsilon) ===\n";
+    for (int s = T_COUNT; s < ACT_BASE; s++) {
+        out << "FIRST(" << symName(s) << ") = { ";
         bool first = true;
-        for (int t = 0; t < T_COUNT; t++) if (firstSet[s][t]) { if (!first) out << ", "; out << symNames[t]; first = false; }
+        for (int t = 0; t < T_COUNT; t++) if (firstSet[s][t]) { if (!first) out << ", "; out << symName(t); first = false; }
         if (nullable[s]) { if (!first) out << ", "; out << "epsilon"; }
         out << " }\n";
     }
 
     out << "\n=== FOLLOW SETS ===\n";
-    for (int s = T_COUNT; s < SYM_COUNT; s++) {
-        out << "FOLLOW(" << symNames[s] << ") = { ";
+    for (int s = T_COUNT; s < ACT_BASE; s++) {
+        out << "FOLLOW(" << symName(s) << ") = { ";
         bool first = true;
-        for (int t = 0; t < T_COUNT; t++) if (followSet[s][t]) { if (!first) out << ", "; out << symNames[t]; first = false; }
+        for (int t = 0; t < T_COUNT; t++) if (followSet[s][t]) { if (!first) out << ", "; out << symName(t); first = false; }
         out << " }\n";
     }
 
     out << "\n=== TABLE M (n = production, Pop, Scan) ===\n";
     out.setf(ios::left);
     out.width(12); out << "M";
-    for (int t = 0; t < T_UNKNOWN; t++) { out.width(9); out << symNames[t]; }
+    for (int t = 0; t < T_UNKNOWN; t++) { out.width(9); out << symName(t); }
     out << "\n";
-    for (int s = T_COUNT; s < SYM_COUNT; s++) {
-        out.width(12); out << symNames[s];
+    for (int s = T_COUNT; s < ACT_BASE; s++) {
+        out.width(12); out << symName(s);
         for (int t = 0; t < T_UNKNOWN; t++) {
             out.width(9);
             if (parseTable[s][t] >= 0) out << parseTable[s][t];
@@ -529,10 +642,10 @@ void dumpTables(int conflicts) {
     out << "(column 'other' = any token outside the grammar: Scan in every row)\n";
 
     out << "\n=== TABLE M, productions only: M[NonTerminal, Terminal] = n ===\n";
-    for (int s = T_COUNT; s < SYM_COUNT; s++) {
+    for (int s = T_COUNT; s < ACT_BASE; s++) {
         for (int t = 0; t < T_COUNT; t++) {
             if (parseTable[s][t] >= 0) {
-                out << "M[" << symNames[s] << "," << symNames[t] << "] = " << parseTable[s][t] << ": ";
+                out << "M[" << symName(s) << "," << symName(t) << "] = " << parseTable[s][t] << ": ";
                 writeProd(out, parseTable[s][t]);
                 out << "\n";
             }
@@ -653,7 +766,7 @@ bool loadTokens(const char* path, const char* posPath) {
 
 void writeStack(ostream& os, const Stack& st) {
     for (int i = st.top; i >= 0; i--) {
-        os << symNames[st.data[i]];
+        os << symName(st.data[i]);
         if (i > 0) os << " ";
     }
 }
@@ -661,7 +774,7 @@ void writeStack(ostream& os, const Stack& st) {
 void writeInput(ostream& os, int pos) {
     for (int i = pos; i < numToks; i++) {
         if (toks[i].term == T_UNKNOWN) os << toks[i].lexeme;
-        else os << symNames[toks[i].term];
+        else os << symName(toks[i].term);
         if (i + 1 < numToks) os << " ";
     }
 }
@@ -681,8 +794,8 @@ void writeShortError(ostream& os, int errNo, int kind, int X, int pos) {
     os << "E" << errNo << " ";
     writeLoc(os, pos);
     os << ": ";
-    if (kind == 0) { os << "unexpected "; writeTokText(os, pos); os << " in " << symNames[X]; }
-    else if (kind == 1) { os << "expected \"" << symNames[X] << "\" but found "; writeTokText(os, pos); }
+    if (kind == 0) { os << "unexpected "; writeTokText(os, pos); os << " in " << symName(X); }
+    else if (kind == 1) { os << "expected \"" << symName(X) << "\" but found "; writeTokText(os, pos); }
     else { os << "unexpected "; writeTokText(os, pos); os << " after the end of the program"; }
 }
 
@@ -693,10 +806,14 @@ void logError(ostream& os, int errNo, int step, int kind, int X, int pos) {
         os << "    expected one of: ";
         bool first = true;
         for (int t = 0; t < T_UNKNOWN; t++) {
-            if (parseTable[X][t] >= 0) { if (!first) os << ", "; os << symNames[t]; first = false; }
+            if (parseTable[X][t] >= 0) { if (!first) os << ", "; os << symName(t); first = false; }
         }
         os << "\n";
     }
+}
+
+void runAction(int act, ostream& trace) {
+    trace << "action " << symName(act) << " { " << actInfo[act - ACT_BASE].sdt << " }";
 }
 
 int runParser(int lexErrors) {
@@ -718,6 +835,7 @@ int runParser(int lexErrors) {
 
     int pos = 0, step = 0, synErrors = 0, scans = 0, pops = 0;
     bool recovering = false;
+    bool semActive = (lexErrors == 0);
 
     while (true) {
         int X = st.peek();
@@ -734,7 +852,12 @@ int runParser(int lexErrors) {
 
         bool finished = false;
 
-        if (X == T_END) {
+        if (isAction(X)) {
+            st.pop();
+            if (semActive) runAction(X, trace);
+            else trace << "skip action " << symName(X) << " (no TAC after an error)";
+        }
+        else if (X == T_END) {
             if (a == T_END) {
                 trace << "accept";
                 finished = true;
@@ -747,19 +870,19 @@ int runParser(int lexErrors) {
         }
         else if (isTerminal(X)) {
             if (X == a) {
-                trace << "match " << symNames[X];
+                trace << "match " << symName(X);
                 st.pop();
                 pos++;
                 recovering = false;
             } else {
                 if (!recovering) { errKind = 1; recovering = true; synErrors++; logError(synFile, synErrors, step, 1, X, pos); }
                 if (a == T_UNKNOWN) {
-                    trace << "expected " << symNames[X] << ", found other -> SCAN " << toks[pos].lexeme;
+                    trace << "expected " << symName(X) << ", found other -> SCAN " << toks[pos].lexeme;
                     synFile << "    step " << step << ": SCAN " << toks[pos].lexeme << "\n";
                     scans++; pos++;
                 } else {
-                    trace << "expected " << symNames[X] << ", found " << symNames[a] << " -> POP " << symNames[X];
-                    synFile << "    step " << step << ": POP " << symNames[X] << " (treated as missing)\n";
+                    trace << "expected " << symName(X) << ", found " << symName(a) << " -> POP " << symName(X);
+                    synFile << "    step " << step << ": POP " << symName(X) << " (treated as missing)\n";
                     pops++; st.pop();
                 }
             }
@@ -767,27 +890,29 @@ int runParser(int lexErrors) {
         else {
             int p = parseTable[X][a];
             if (p >= 0) {
-                trace << "M[" << symNames[X] << "," << symNames[a] << "] = " << p << ": ";
+                trace << "M[" << symName(X) << "," << symName(a) << "] = " << p << ": ";
                 writeProd(trace, p);
                 st.pop();
                 for (int i = prods[p].len - 1; i >= 0; i--) st.push(prods[p].rhs[i]);
             } else {
                 if (!recovering) { errKind = 0; recovering = true; synErrors++; logError(synFile, synErrors, step, 0, X, pos); }
                 if (isPopBox(X, a)) {
-                    trace << "M[" << symNames[X] << "," << symNames[a] << "] empty, ";
+                    trace << "M[" << symName(X) << "," << symName(a) << "] empty, ";
                     if (a == T_END) trace << "$ is the end marker";
-                    else trace << symNames[a] << " in FOLLOW(" << symNames[X] << ")";
-                    trace << " -> POP " << symNames[X];
-                    synFile << "    step " << step << ": POP " << symNames[X] << "\n";
+                    else trace << symName(a) << " in FOLLOW(" << symName(X) << ")";
+                    trace << " -> POP " << symName(X);
+                    synFile << "    step " << step << ": POP " << symName(X) << "\n";
                     pops++; st.pop();
                 } else {
-                    trace << "M[" << symNames[X] << "," << symNames[a] << "] empty, " << symNames[a]
-                          << " not in FOLLOW(" << symNames[X] << ") -> SCAN " << toks[pos].lexeme;
+                    trace << "M[" << symName(X) << "," << symName(a) << "] empty, " << symName(a)
+                          << " not in FOLLOW(" << symName(X) << ") -> SCAN " << toks[pos].lexeme;
                     synFile << "    step " << step << ": SCAN " << toks[pos].lexeme << "\n";
                     scans++; pos++;
                 }
             }
         }
+
+        if (errKind >= 0) semActive = false;
 
         trace << " | ";
         if (errKind >= 0) writeShortError(trace, synErrors, errKind, X, errPos);
@@ -801,7 +926,6 @@ int runParser(int lexErrors) {
     if (synErrors == 0) synFile << "No syntax errors found.\n";
 
     trace << "\n";
-    resFile << "";
     if (accepted) {
         trace << "Result: ACCEPT - stack and input both reduced to $ with 0 errors.\n";
         resFile << "Result: ACCEPT - stack and input both reduced to $ with 0 errors.\n";
@@ -810,7 +934,6 @@ int runParser(int lexErrors) {
               << scans << " SCAN, " << pops << " POP); the input is not accepted.\n";
         resFile << "Result: REJECT - " << synErrors << " syntax error(s), all recovered with panic mode ("
                 << scans << " SCAN, " << pops << " POP); the input is not accepted.\n";
-        if (lexErrors > 0) resFile << "Lexical errors: " << lexErrors << " (see Error.txt)\n";
     }
     resFile << "Syntax errors: " << synErrors << "\n";
     resFile << "Lexical errors: " << lexErrors << "\n";
