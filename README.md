@@ -112,5 +112,5 @@ tests are in `tests/`.
 - [x] Inputs A and B match the expected TAC and `TACResult.txt` line for
       line.
 - [x] Input C reports its syntax error and stops before TAC generation.
-- [x] The Assignment 3 LL(1) SDT that the code implements is attached
-      separately with the submission.
+- [x] The Assignment 3 LL(1) SDT that the code implements is included
+      as [`Phase3Docs/Assignment3_LL1_SDT.pdf`](Phase3Docs/Assignment3_LL1_SDT.pdf).
