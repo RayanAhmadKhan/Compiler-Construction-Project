@@ -30,7 +30,7 @@ Numbers on the left are used in the table; [A3 n] is the rule number in Assignme
 28: OptExpr -> Expr #OptFull   [A3 14]
 29: OptExpr -> epsilon #OptEmpty   [A3 14]
 30: WhileStmt -> while M ( Expr #WhileCond ) M #WhileBody Stmt #WhileEnd   [A3 15]
-31: IfStmt -> Agar ( Expr #IfCond ) M #IfThen CompStmt #IfInh ElsePart   [A3 16]
+31: IfStmt -> Agar ( Expr #IfCond ) M #IfThen CompStmt #IfInh ElsePart #IfCopy   [A3 16]
 32: ElsePart -> Wagarna N M #ElseMark CompStmt #ElseEnd   [A3 17]
 33: ElsePart -> epsilon #ElseEmpty   [A3 17]
 34: CompStmt -> { #CompInit StmtList #CompCopy }   [A3 18]
@@ -291,7 +291,7 @@ M[OptExpr,(] = 28: OptExpr -> Expr #OptFull
 M[OptExpr,)] = 29: OptExpr -> epsilon #OptEmpty
 M[OptExpr,::] = 29: OptExpr -> epsilon #OptEmpty
 M[WhileStmt,while] = 30: WhileStmt -> while M ( Expr #WhileCond ) M #WhileBody Stmt #WhileEnd
-M[IfStmt,Agar] = 31: IfStmt -> Agar ( Expr #IfCond ) M #IfThen CompStmt #IfInh ElsePart
+M[IfStmt,Agar] = 31: IfStmt -> Agar ( Expr #IfCond ) M #IfThen CompStmt #IfInh ElsePart #IfCopy
 M[ElsePart,Adadi] = 33: ElsePart -> epsilon #ElseEmpty
 M[ElsePart,Ashriya] = 33: ElsePart -> epsilon #ElseEmpty
 M[ElsePart,Harf] = 33: ElsePart -> epsilon #ElseEmpty
